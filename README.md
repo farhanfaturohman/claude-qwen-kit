@@ -39,6 +39,17 @@ Server harus bisa menjangkau host LLM tersebut (cek firewall/proxy keluar).
 Cara termudah: tempel **prompt pemasangan** (disimpan pemilik di luar repo, berisi host & kunci) ke
 Claude Code di server — Claude menjalankan semua langkah di atas.
 
+### Antigravity (`agy`, opsional — pemeriksa beda model)
+
+Login Google **tidak** disimpan di repo ini (repo publik; token login = akses penuh ke akun Google).
+Login cukup **sekali per server**, setelah itu bertahan dan `git pull` tak menyentuhnya:
+
+```bash
+agy            # pertama kali: ikuti tautan login yang dicetak, buka di browser laptop, selesaikan login Google
+agy -p "Jawab: OK" --model gemini-3.8-flash-low   # uji headless
+```
+Pemeriksa bawaan = agy. Tanpa agy / belum login / kuota habis, pembungkus otomatis memakai pemeriksa Qwen (tidak gagal).
+
 ## Pengaturan yang bisa disesuaikan
 
 **Saat pemasangan** (variabel lingkungan untuk `install.sh`; bila tak diberikan, nilai yang sudah ada dipertahankan):
@@ -58,6 +69,8 @@ Claude Code di server — Claude menjalankan semua langkah di atas.
 | `QWEN_PUTARAN` | `1` | maks putaran perbaikan otomatis (sensitif → 2) |
 | `QWEN_PERBAIKAN` | `baru` | `baru` = perbaikan di sesi ramping (brief+patch+temuan); `lanjut` = lanjut sesi pelaksana |
 | `QWEN_ULANG_JARINGAN` / `QWEN_JEDA_ULANG` | `1` / `60` | ulang otomatis bila koneksi putus / jeda detik |
+| `QWEN_PEMERIKSA` | `agy` | pemeriksa independen memakai Antigravity CLI (model beda keluarga, read-only via deny-rule); gagal/belum login/kuota habis → otomatis kembali ke Qwen. `qwen` = paksa pemeriksa Qwen |
+| `QWEN_AGY_MODEL` / `QWEN_AGY_WAKTU` | `gemini-4-neon-medium` / `15m` | model & batas waktu pemeriksa agy (`agy models` untuk daftar) |
 | `QWEN_MAX_TURNS` / `QWEN_MAX_WALL` / `QWEN_MAX_TOOLS` | `60` / `20m` / `250` | batas per sesi Qwen (tugas besar: 150/45m/500) |
 | `QWEN_RINGAN` | — | `1` = cek cepat tanpa baca AGENTS/QWEN.md & tanpa verifikasi |
 | `QWEN_EKOR` | `1500` | byte tiap bagian laporan yang dicetak |
@@ -113,9 +126,10 @@ Qwen `--yolo` atau Claude bypass permissions. Perintah ditolak (exit 2) dan mode
 
 | Ditolak | Tetap boleh |
 |---|---|
-| `artisan migrate` (tanpa `--pretend`), `migrate:fresh/refresh/reset/rollback/install`, `db:wipe`, `schema:drop`, `db:seed`, `--seed` | `migrate:status`, `migrate --pretend` |
-| SQL `DROP DATABASE/TABLE/SCHEMA/VIEW`, `TRUNCATE`, `ALTER TABLE … DROP`, `DELETE FROM` tanpa `WHERE` | `SELECT`, `DELETE … WHERE` |
-| `Schema::drop*`, `->truncate()`, `dropAllTables`, `DB::unprepared`, `mysqladmin drop`, `dropdb`, `FLUSHALL/FLUSHDB` | |
+| `migrate:fresh/refresh/reset/rollback/install`, `db:wipe`, `schema:drop`, `db:seed`, `--seed` | `migrate:status`, `migrate --pretend` |
+| `artisan migrate` yang migrasi tertundanya **tidak aditif** (hook menjalankan `--pretend` dulu: DROP, RENAME, MODIFY/CHANGE/ALTER COLUMN, DELETE, TRUNCATE, UPDATE tanpa WHERE), atau `--pretend` gagal/lewat 45 dtk (DB tak terjangkau) | `artisan migrate` yang hanya CREATE TABLE, ALTER TABLE … ADD, CREATE INDEX, INSERT, UPDATE … WHERE |
+| SQL `DROP …`, `TRUNCATE`, `ALTER TABLE … DROP/RENAME/MODIFY/CHANGE`, `DELETE FROM` / `UPDATE … SET` tanpa `WHERE` | `SELECT`, `ALTER TABLE … ADD`, `UPDATE/DELETE … WHERE` |
+| `Schema::drop*`, `->truncate()`, `dropAllTables`, `->dropColumn()`, `->renameColumn()`, `DB::unprepared`, `mysqladmin drop`, `dropdb`, `FLUSHALL/FLUSHDB` | |
 | `phpunit`/`pest`/`artisan test` selain suite Unit (RefreshDatabase mengosongkan DB) | `--testsuite Unit`, `tests/Unit/…` |
 
 Pencocokan memakai teks perintah, jadi ada juga positif palsu, misalnya `grep "migrate:fresh"` lewat

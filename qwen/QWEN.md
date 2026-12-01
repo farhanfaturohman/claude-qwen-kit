@@ -24,6 +24,8 @@
 - Ikuti gaya kode yang sudah ada di proyek (penamaan, struktur, komentar).
 - Baca file terkait sebelum mengedit. Jangan membaca file raksasa (dump SQL, log besar) secara utuh — pakai grep/head.
 - Jangan commit/push atau menjalankan perintah destruktif (DROP, rm -rf, migrate:fresh) tanpa diminta.
+- `php artisan migrate` (maju) boleh bila tugas memerlukannya DAN migrasinya hanya menambah tabel/kolom/index atau
+  mengubah data ber-WHERE; jalankan `--pretend` dulu. Menghapus/mengganti nama/mengubah tipe kolom → tulis di KENDALA.
 
 ## Basis data (aturan keras — berlaku di SEMUA proyek, SEMUA chat, tanpa pengecualian)
 - **Tidak boleh ada `migrate:fresh`. Lagi.** Bukan "kalau perlu", bukan "kalau diminta" — tidak ada

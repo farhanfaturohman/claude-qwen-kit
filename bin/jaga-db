@@ -2,18 +2,18 @@
 """Penjaga perintah database berbahaya — hook PreToolUse untuk Claude Code (Bash) & Qwen Code
 (run_shell_command). Berlaku juga di --yolo / bypass permissions. Exit 2 = perintah DITOLAK.
 Uji manual:  echo '{"tool_input":{"command":"php artisan migrate:fresh"}}' | jaga-db; echo $?
-"""
-import json, re, sys
 
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-ti = d.get("tool_input") or d.get("toolInput") or {}
-cmd = ti.get("command") if isinstance(ti, dict) else None
-if not isinstance(cmd, str) or not cmd.strip():
-    sys.exit(0)
-c = re.sub(r"\s+", " ", cmd.lower())
+v2 (2026-12-01): `artisan migrate` (maju) BOLEH bila migrasi tertunda hanya ADITIF. Hook menjalankan
+dulu perintah yang sama + `--pretend` dan memindai SQL-nya:
+  boleh : CREATE TABLE, ALTER TABLE … ADD (kolom/index/constraint), CREATE INDEX, INSERT, UPDATE … WHERE
+  tolak : DROP, TRUNCATE, DELETE, RENAME, ALTER … MODIFY/CHANGE/ALTER COLUMN (ubah tipe bisa memotong
+          data), UPDATE tanpa WHERE, pretend gagal/tak terbaca.
+Tetap ditolak tanpa syarat: migrate:fresh/refresh/reset/rollback/install, db:wipe, db:seed, --seed.
+Catatan: --pretend hanya mencatat query; logika PHP di migrasi yang bergantung hasil SELECT tidak
+terlihat penuh — itu sebabnya UPDATE wajib ber-WHERE dan DELETE selalu ditolak.
+"""
+import json, os, re, subprocess, sys
+
 I = re.I
 
 ATURAN = [
@@ -21,29 +21,101 @@ ATURAN = [
     (r"\b(migrate:(fresh|refresh|reset|rollback|install)|db:wipe|schema:drop)\b",
      "artisan migrate:fresh/refresh/reset/rollback / db:wipe menghapus data"),
     (r"\bdb:seed\b|\bmigrate\b[^;&|]*--seed\b", "db:seed menulis data ke DB (DB lokal = PRODUKSI)"),
-    (r"\bartisan\b[^;&|]*\bmigrate(?![:\w-])(?![^;&|]*--pretend)", "artisan migrate (tanpa --pretend) mengubah skema DB produksi"),
+    (r"\bartisan\b[^;&|]*\bmigrate(?![:\w-])(?![^;&|]*--pretend)", "MIGRATE"),  # diperiksa lewat --pretend
     # SQL destruktif lewat klien DB / tinker / skrip
-    (r"\b(drop\s+(database|schema|table|view)|truncate\s+(table\s+)?[`\"\w]|alter\s+table\s+\S+\s+drop\b)",
-     "SQL DROP/TRUNCATE/ALTER…DROP"),
+    (r"\b(drop\s+(database|schema|table|view|column|index)|truncate\s+(table\s+)?[`\"\w]|alter\s+table\s+\S+\s+(drop|rename|modify|change)\b)",
+     "SQL DROP/TRUNCATE/ALTER…DROP/RENAME/MODIFY/CHANGE"),
     (r"\bdelete\s+from\s+[`\"\w.]+(?![^;'\"]*\bwhere\b)", "SQL DELETE tanpa WHERE"),
-    (r"schema::(drop|dropifexists|dropalltables)|->truncate\(|dropalltables|db::unprepared",
-     "Schema::drop / truncate() / dropAllTables"),
+    (r"\bupdate\s+[`\"\w.]+\s+set\s(?![^;'\"]*\bwhere\b)", "SQL UPDATE tanpa WHERE (menimpa semua baris)"),
+    (r"schema::(drop|dropifexists|dropalltables)|->truncate\(|dropalltables|db::unprepared|->dropcolumn\(|->renamecolumn\(",
+     "Schema::drop / truncate() / dropAllTables / dropColumn / renameColumn"),
     (r"\bmysqladmin\b[^;&|]*\bdrop\b|\bdropdb\b|\bflushall\b|\bflushdb\b", "hapus database/redis"),
     # tes yang memakai RefreshDatabase/DatabaseMigrations → mengosongkan DB
     (r"(^|[\s;&|/(])(phpunit|pest|paratest)(\s|$)|\bartisan\s+test\b", None),
 ]
 
-for pola, alasan in ATURAN:
-    if not re.search(pola, c, I):
-        continue
-    if alasan is None:  # aturan tes: hanya suite Unit / info yang boleh
-        if re.search(r"unit|--version|--help|--list-(tests|suites)", c.replace("phpunit", "")):
-            continue
-        alasan = "tes selain suite Unit bisa memakai RefreshDatabase (mengosongkan DB). Pakai --testsuite Unit"
+# SQL hasil --pretend yang TIDAK aditif
+SQL_TOLAK = [
+    (r"\bdrop\b", "DROP (hapus tabel/kolom/index)"),
+    (r"\btruncate\b", "TRUNCATE"),
+    (r"\bdelete\s+from\b", "DELETE"),
+    (r"\brename\b", "RENAME (ganti nama tabel/kolom)"),
+    (r"\balter\s+table\b[^\n;]*\b(modify|change)\b", "ALTER … MODIFY/CHANGE (ubah tipe kolom bisa memotong data)"),
+    (r"\balter\s+column\b", "ALTER COLUMN (ubah tipe/kolom)"),
+    (r"\bupdate\s+[`\"\w.]+\s+set\s(?![^\n;]*\bwhere\b)", "UPDATE tanpa WHERE"),
+]
+
+
+def periksa_pretend(teks):
+    """Kembalikan daftar alasan penolakan (kosong = aman/aditif)."""
+    t = teks.lower()
+    return [a for p, a in SQL_TOLAK if re.search(p, t, I)]
+
+
+def tolak(alasan, saran=None):
     sys.stderr.write(
         f"DITOLAK jaga-db: {alasan}.\n"
-        "Perintah database berbahaya diblokir untuk Claude & Qwen (DB lokal = PRODUKSI). "
-        "Jangan coba cara lain untuk menjalankannya; laporkan ke pengguna bila memang perlu — "
-        "pengguna menjalankannya sendiri secara manual.\n")
+        + (saran or "Perintah database berbahaya diblokir untuk Claude & Qwen (DB lokal = PRODUKSI). "
+           "Jangan coba cara lain untuk menjalankannya; laporkan ke pengguna bila memang perlu — "
+           "pengguna menjalankannya sendiri secara manual.") + "\n")
     sys.exit(2)
-sys.exit(0)
+
+
+def cek_migrate(cmd, cwd):
+    # ambil segmen perintah migrate (tanpa rantai ; && ||) lalu jalankan versi --pretend-nya
+    m = re.search(r"(?:\S*php\s+)?\S*artisan\s+migrate(?![:\w-])[^;&|]*", cmd, I)
+    if not m:
+        tolak("artisan migrate tak bisa diurai untuk diperiksa")
+    seg = m.group(0).strip()
+    if re.search(r"[`$()<>]", seg):
+        tolak("perintah migrate memuat substitusi shell — tak bisa diperiksa aman")
+    pretend = seg + " --pretend --force --no-interaction"
+    try:
+        r = subprocess.run(pretend, shell=True, cwd=cwd, capture_output=True, text=True,
+                           timeout=int(os.environ.get("JAGA_DB_WAKTU", "45")))  # < timeout hook (60) — hook yang timeout = perintah LOLOS
+    except Exception as e:
+        tolak(f"pemeriksaan `--pretend` gagal/terlalu lama ({type(e).__name__}) — DB tak terjangkau?")
+    keluar = (r.stdout or "") + "\n" + (r.stderr or "")
+    if r.returncode != 0:
+        tolak(f"`--pretend` gagal (exit {r.returncode}): {' '.join(keluar.split())[:300]}")
+    masalah = periksa_pretend(keluar)
+    if masalah:
+        tolak("migrasi tertunda TIDAK aditif — " + "; ".join(masalah),
+              "Yang boleh otomatis hanya menambah tabel/kolom/index dan INSERT/UPDATE ber-WHERE. "
+              "Migrasi yang menghapus/mengganti nama/mengubah tipe kolom harus dijalankan pengguna sendiri "
+              "setelah ditinjau (lihat `php artisan migrate --pretend`).")
+    sys.exit(0)  # aditif → izinkan perintah asli
+
+
+def main():
+    try:
+        d = json.load(sys.stdin)
+    except Exception:
+        sys.exit(0)
+    ti = d.get("tool_input") or d.get("toolInput") or {}
+    cmd = ti.get("command") if isinstance(ti, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip():
+        sys.exit(0)
+    cwd = ti.get("directory") or ti.get("cwd") or d.get("cwd") or os.getcwd()
+    c = re.sub(r"\s+", " ", cmd.lower())
+    tunda_migrate = False
+    for pola, alasan in ATURAN:
+        if not re.search(pola, c, I):
+            continue
+        if alasan is None:  # aturan tes: hanya suite Unit / info yang boleh
+            if re.search(r"unit|--version|--help|--list-(tests|suites)", c.replace("phpunit", "")):
+                continue
+            tolak("tes selain suite Unit bisa memakai RefreshDatabase (mengosongkan DB). Pakai --testsuite Unit")
+        if alasan == "MIGRATE":
+            tunda_migrate = True  # periksa paling akhir, setelah semua aturan tolak-mutlak lolos
+            continue
+        tolak(alasan)
+    if tunda_migrate:
+        if len(re.findall(r"\bartisan\s+migrate(?![:\w-])", c)) > 1:
+            tolak("lebih dari satu artisan migrate dalam satu perintah — jalankan satu per satu")
+        cek_migrate(cmd, cwd)
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

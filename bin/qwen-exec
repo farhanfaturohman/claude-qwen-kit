@@ -18,6 +18,10 @@
 #   QWEN_WORKTREE=1            kerja di git worktree terpisah (paralel aman), hasil diterapkan ke folder asli
 #   QWEN_WORKTREE=<path>       pakai ulang worktree yang disimpan (revisi/resume)
 #   QWEN_SEPELE_BARIS=N        perubahan ≤N baris + semua TITIK CEK '$ perintah' lolos → tanpa pemeriksa Qwen (bawaan 20; 0=mati)
+#   QWEN_PEMERIKSA=agy|qwen    pemeriksa independen = Antigravity CLI (model beda keluarga; read-only lewat deny-rule).
+#                              Gagal/agy tak ada/belum login/kuota habis → otomatis kembali ke pemeriksa Qwen. Bawaan: agy (2026-12-01)
+#   QWEN_AGY_MODEL=<id>        model pemeriksa agy (bawaan gemini-4-neon-medium; sensitif → gemini-4-neon-high; daftar: agy models)
+#   QWEN_AGY_WAKTU=<dur>       batas waktu pemeriksa agy (bawaan 15m)
 # v5 (2026-11-26): TITIK CEK (✗ memaksa PERBAIKI), cek mesin '$ perintah', peta otomatis, alat ramping,
 #   metrik per tahap (metrik.csv), mode worktree.
 # v4 (2026-11-24): pagar di --append-system-prompt (tahan ringkasan konteks & resume).
@@ -84,7 +88,7 @@ fi
 PAGAR="ATURAN MUTLAK (YOLO bukan izin memperluas tugas):
 - $BACA
 - Ubah hanya file/area yang disebut brief. Jangan menyentuh atau membuang perubahan lain yang sudah ada di working tree (milik pengguna).
-- DILARANG: git commit/push/reset/checkout/stash/clean, deploy, rm -rf, perintah destruktif, migrate*/db:wipe/DROP/TRUNCATE, RefreshDatabase, perintah artisan/skrip yang MENULIS ke basis data, mengirim data ke layanan eksternal, membaca rahasia (.env isi kunci, token) di luar kebutuhan.
+- DILARANG: git commit/push/reset/checkout/stash/clean, deploy, rm -rf, perintah destruktif, migrate:fresh/refresh/reset/rollback/db:wipe/db:seed/DROP/TRUNCATE, RefreshDatabase, perintah artisan/skrip yang MENULIS ke basis data (KECUALI 'php artisan migrate' bila brief memerlukannya dan migrasinya ADITIF: tambah tabel/kolom/index, UPDATE ber-WHERE — hook jaga-db memeriksa lewat --pretend), mengirim data ke layanan eksternal, membaca rahasia (.env isi kunci, token) di luar kebutuhan.
 - Anggap koneksi basis data lokal = PRODUKSI. Kueri hanya SELECT bila perlu. Tes: hanya yang tidak menulis DB (Laravel: phpunit --testsuite Unit, phpstan)."
 
 # jalankan <tahap> <sid> <resume:0|1> <prompt> <log>
@@ -121,6 +125,44 @@ jalankan_tahan() {
     mv -f "$5.laporan" "$5.putus$n.laporan"
     jalankan "$1" "$2" 1 "Koneksi ke model sempat putus. Lanjutkan tugas tadi dari titik terakhir (periksa dulu keadaan file; jangan ulang dari nol), lalu tulis laporan akhir sesuai format." "$5"; rc=$?
   done
+  return $rc
+}
+
+# jalankan_agy <prompt> <log>: pemeriksa read-only via Antigravity CLI. Tulis <log>.laporan seperti jalankan().
+# Pagar: deny write_file di repo & HOME, deny perintah penulis/DB/tes (DB lokal = PROD; jaga-db tak berlaku di agy).
+jalankan_agy() {
+  command -v agy >/dev/null || { echo "!! agy tidak terpasang" > "$2.laporan"; return 127; }
+  local top=$(git rev-parse --show-toplevel 2>/dev/null || print -r -- "$PWD") m=${QWEN_AGY_MODEL:-gemini-4-neon-medium} rc S
+  S=$(python3 - "$top" "$HOME" <<'PYJ'
+import json, sys
+top, home = sys.argv[1], sys.argv[2]
+deny = [f"write_file({top})", f"write_file({home})", "write_file(/tmp)", "write_file(/private)"]
+deny += [f"command({c})" for c in (
+  "rm", "mv", "cp", "touch", "tee", "dd", "truncate", "chmod", "chown", "ln", "mkdir", "rmdir", "sed -i", "perl", "python", "python3", "node", "ruby",
+  "git commit", "git push", "git reset", "git checkout", "git switch", "git restore", "git stash", "git clean", "git rebase", "git merge", "git apply", "git am", "git add", "git rm", "git mv", "git worktree", "git branch", "git tag",
+  "php artisan", "php vendor/bin/phpunit", "vendor/bin/phpunit", "php vendor/bin/pest", "vendor/bin/pest", "composer", "npm", "npx", "yarn", "pnpm", "pip", "pytest", "flutter", "dart",
+  "mysql", "mysqldump", "mariadb", "psql", "pg_dump", "sqlite3", "redis-cli", "mongosh", "curl", "wget", "ssh", "scp", "rsync", "docker", "kubectl", "sudo", "kill", "pkill", "launchctl", "crontab", "agy", "qwen", "claude")]
+allow = [f"read_file({top})"] + [f"command({c})" for c in ("cat", "head", "tail", "wc", "ls", "grep", "rg", "find", "git diff", "git show", "git log", "git status", "git blame", "git grep", "php -l", "nl", "awk", "sort", "uniq", "diff")]
+print(json.dumps({"permissions": {"allow": allow, "deny": deny}}))
+PYJ
+)
+  echo "· AGY model=$m (pemeriksa read-only)" >> "$PROG"
+  agy -p "$1
+CATATAN PEMBUNGKUS: kamu berjalan read-only; JANGAN menjalankan tes/artisan/skrip apa pun (hasil cek mesin sudah disertakan) — cukup baca kode & patch." \
+    --settings "$S" --model "$m" --output-format json --print-timeout "${QWEN_AGY_WAKTU:-15m}" > "$2.agy.json" 2>>"$PROG"; rc=$?
+  python3 - "$2.agy.json" "$PROG" > "$2.laporan" <<'PYR'
+import json, sys
+try: d = json.load(open(sys.argv[1]))
+except Exception as e: print(f"!! keluaran agy tak terbaca: {e}"); sys.exit(3)
+u = d.get("usage") or {}
+with open(sys.argv[2], "a") as pr:
+    pr.write(f"· METRIK agy {d.get('duration_seconds',0):.0f} dtk · in {u.get('input_tokens',0)} · cache {u.get('cache_read_tokens',0)} · out {u.get('output_tokens',0)} · status {d.get('status')} · conv {d.get('conversation_id')}\n")
+    for x in d.get("denied_actions") or []: pr.write(f"  ✗ agy ditolak: {x}\n")
+print(d.get("response") or "")
+sys.exit(0 if d.get("status") == "SUCCESS" and (d.get("response") or "").strip() else 4)
+PYR
+  local prc=$?
+  (( rc == 0 )) && rc=$prc
   return $rc
 }
 
@@ -231,7 +273,7 @@ if [[ $VERIF == 1 && $RC == 0 ]]; then
     if [[ $DIGIT == 1 ]]; then SUMBER="PATCH perubahan sesi ini (hanya perubahan pelaksana, bukan perubahan pengguna sebelumnya): $PATCH — baca utuh; boleh baca kode sekitar untuk konteks."
     else SUMBER="Folder ini bukan repo git (tak ada patch). Periksa langsung file yang disebut di laporan pelaksana."; fi
     echo "▶ VERIFIKASI putaran=$PUT session=$VSID" >> "$PROG"; LABEL=pemeriksa$PUT
-    jalankan_tahan kritik "$VSID" 0 "TAHAP: VERIFIKASI INDEPENDEN READ-ONLY. Kamu pemeriksa, bukan pelaksana; jangan mengubah file apa pun. Jangan percaya laporan pelaksana begitu saja.
+    VPROMPT="TAHAP: VERIFIKASI INDEPENDEN READ-ONLY. Kamu pemeriksa, bukan pelaksana; jangan mengubah file apa pun. Jangan percaya laporan pelaksana begitu saja.
 $PENGINGAT
 
 BRIEF ASLI UNTUK PELAKSANA:
@@ -259,7 +301,17 @@ CATATAN: saran mutu kecil yang tidak wajib (maks 3; '-' bila tidak ada)${CEK:+
 CEK n: ✓/✗ — bukti (satu baris per titik cek)}
 Pakai PERLU_CLAUDE bila: butuh keputusan pengguna, menyentuh perhitungan uang/nilai/autentikasi/skema DB dan ada keraguan, atau kamu tidak yakin. Pakai PERBAIKI hanya untuk masalah nyata yang bisa diperbaiki pelaksana: melanggar brief, bug/kasus tepi yang salah, keamanan, tes yang mengunci nilai salah. Saran mutu kecil (penamaan, tes bisa lebih ketat, gaya) TIDAK membuat PERBAIKI — tulis di baris CATATAN: dan tetap LULUS.
 Jangan membuka koneksi basis data (getPdo, tinker, query) untuk memeriksa — cukup baca kode.
-Setiap TEMUAN wajib berbukti (kutip baris kode atau hasil eksekusi). Klaim tentang perilaku framework/library WAJIB dicek dulu terhadap pemakaian yang sudah ada di repo: bila pola yang sama sudah dipakai dan berjalan di tempat lain, itu bukan bug. Temuan yang tak bisa kamu buktikan → CATATAN, bukan TEMUAN." "$VLOG"
+Setiap TEMUAN wajib berbukti (kutip baris kode atau hasil eksekusi). Klaim tentang perilaku framework/library WAJIB dicek dulu terhadap pemakaian yang sudah ada di repo: bila pola yang sama sudah dipakai dan berjalan di tempat lain, itu bukan bug. Temuan yang tak bisa kamu buktikan → CATATAN, bukan TEMUAN."
+    if [[ "${QWEN_PEMERIKSA:-agy}" == agy ]]; then
+      LABEL=agy$PUT; echo "▶ VERIFIKASI (agy) putaran=$PUT" >> "$PROG"
+      if ! jalankan_agy "$VPROMPT" "$VLOG"; then
+        echo "⚠ AGY gagal ($(head -c 200 "$VLOG.laporan" | tr '\n' ' ')) → kembali ke pemeriksa Qwen" >> "$PROG"
+        mv -f "$VLOG.laporan" "$VLOG.agy-gagal.laporan" 2>/dev/null; LABEL=pemeriksa$PUT
+        jalankan_tahan kritik "$VSID" 0 "$VPROMPT" "$VLOG"
+      fi
+    else
+      jalankan_tahan kritik "$VSID" 0 "$VPROMPT" "$VLOG"
+    fi
     VERDIK=$(grep -oE 'VERDIK:[[:space:]]*\**[[:space:]]*(LULUS|PERBAIKI|PERLU_CLAUDE)' "$VLOG.laporan" | tail -1 | grep -oE 'LULUS|PERBAIKI|PERLU_CLAUDE')
     [[ -z "$VERDIK" ]] && VERDIK="TAK_TERBACA"
     if [[ -n "$CEK" ]]; then

@@ -64,6 +64,11 @@ BRIEF
   baca AGENTS/QWEN.md) · tugas besar `QWEN_MAX_TURNS=150 QWEN_MAX_WALL=45m QWEN_MAX_TOOLS=500`
   (bawaan 60/20m/250; jatah per SESSION kumulatif — habis cepat → sesi baru dengan brief "lanjutan")
   · `QWEN_EKOR` (byte tiap bagian laporan yang dicetak, bawaan 1500).
+- **Pemeriksa = agy SELALU** (bawaan sejak 2026-12-01, keputusan pengguna): tahap verifikasi oleh Antigravity CLI (Gemini 4,
+  beda keluarga model dari pelaksana; read-only via deny-rule, tak menjalankan tes — cek mesin `$` tetap jalan).
+  Qwen hanya cadangan: agy gagal/kuota habis/belum login → otomatis pemeriksa Qwen (`QWEN_PEMERIKSA=qwen`
+  memaksa Qwen). LULUS_MESIN tetap melewati pemeriksa. `QWEN_AGY_MODEL` (bawaan `gemini-4-neon-medium`; sensitif → `-high`), `QWEN_AGY_WAKTU` (15m). Jangan jalankan agy dengan
+  `--dangerously-skip-permissions` di repo berDB: hook jaga-db tidak berlaku di agy.
 - **Hemat konteks Claude**: indeks memori (`MEMORY.md`) tiap proyek ≤ ±9 KB (kait tetap bermakna: ≤60 char, istilah kunci), satu baris per
   entri dikelompokkan per tema; rincian di file memorinya. Satu tugas = satu chat (sarankan `/clear`
   saat ganti topik bila percakapan sudah panjang).
@@ -116,7 +121,9 @@ BRIEF
   commit 2e8196fb7). Bila menemukan QWEN.md > 5 KB di proyek mana pun → tawarkan pecah via Qwen
   dengan verifikasi baris 100%.
 - **Blokir DB berbahaya** (hook `~/.claude/bin/jaga-db`, Claude Bash + Qwen run_shell_command, berlaku juga
-  di yolo): migrate tanpa --pretend + varian fresh/refresh/reset/rollback, wipe, seed, DROP/TRUNCATE/DELETE
+  di yolo; v2 2026-12-01): `artisan migrate` BOLEH bila hasil `--pretend` aditif (CREATE TABLE, ALTER…ADD, INDEX,
+  INSERT, UPDATE…WHERE) — DROP/RENAME/MODIFY/CHANGE/DELETE/UPDATE tanpa WHERE atau DB tak terjangkau → ditolak;
+  selalu ditolak: varian fresh/refresh/reset/rollback, wipe, seed, DROP/TRUNCATE/DELETE
   tanpa WHERE, Schema drop, tes non-Unit. Bila DITOLAK: jangan cari jalan lain; minta pengguna jalankan manual.
   Positif palsu (teks perintah memuat pola) → pakai alat Edit/Grep, bukan Bash.
 - Commit hanya bila pengguna minta; Qwen tidak pernah commit. Jangan klaim angka penghematan token

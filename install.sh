@@ -21,6 +21,10 @@ done
 for c in node qwen claude; do
   if command -v "$c" >/dev/null; then ok "$c"; else awas "$c belum ada — lihat README §Server"; fi
 done
+if command -v agy >/dev/null; then
+  if agy -p "Jawab: OK" --model gemini-3.8-flash-low --output-format json --print-timeout 60s 2>/dev/null | grep -q '"status":"SUCCESS"'; then ok "agy (Antigravity) siap — dipakai sebagai pemeriksa bawaan"
+  else awas "agy ada tapi belum login/gagal — jalankan 'agy' sekali untuk login Google (README §Antigravity); sementara itu pemeriksa = Qwen"; fi
+else info "agy (Antigravity) tidak ada — opsional; pemeriksa otomatis memakai Qwen"; fi
 command -v uuidgen >/dev/null || info "uuidgen tak ada — pembungkus memakai cadangan python3 (tidak masalah)"
 [[ "$(id -u)" == 0 ]] && awas "Berjalan sebagai root: Qwen --yolo bisa menjalankan perintah apa pun. Sebaiknya pakai pengguna biasa."
 
@@ -129,7 +133,7 @@ for arg in sys.argv[2:]:
     p, matcher = arg.rsplit(":", 1)
     d = json.load(open(p)) if os.path.exists(p) and os.path.getsize(p) else {}
     pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
-    mau = {"matcher": matcher, "hooks": [{"type": "command", "command": jaga, "timeout": 10}]}
+    mau = {"matcher": matcher, "hooks": [{"type": "command", "command": jaga, "timeout": 60}]}
     if mau in pre:
         print(f"  • sama: {p.replace(os.path.expanduser('~'), '~')}"); continue
     pre[:] = [h for h in pre if "jaga-db" not in json.dumps(h)]
