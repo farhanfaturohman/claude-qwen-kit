@@ -147,22 +147,30 @@ print(json.dumps({"permissions": {"allow": allow, "deny": deny}}))
 PYJ
 )
   echo "· AGY model=$m (pemeriksa read-only)" >> "$PROG"
-  agy -p "$1
+  # Daftar model agy berubah-ubah (kuota/rotasi): model pilihan hilang → ulang 1× dengan model bawaan agy.
+  local margs=(--model "$m") coba pid t
+  for coba in 1 2; do
+    agy -p "$1
 CATATAN PEMBUNGKUS: kamu berjalan read-only; JANGAN menjalankan tes/artisan/skrip apa pun (hasil cek mesin sudah disertakan) — cukup baca kode & patch." \
-    --settings "$S" --model "$m" --output-format json --print-timeout "${QWEN_AGY_WAKTU:-15m}" > "$2.agy.json" 2> "$2.agy.err" </dev/null &
-  # agy yang belum login TIDAK gagal cepat: ia mencetak URL login lalu menunggu sampai batas waktu.
-  # Awasi stderr; begitu minta login → hentikan dan kembali ke Qwen dalam hitungan detik.
-  local pid=$! t=0
-  while kill -0 $pid 2>/dev/null; do
-    if grep -qE 'Authentication required|Please visit the URL to log in|Waiting for authentication' "$2.agy.err" 2>/dev/null; then
-      pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; wait $pid 2>/dev/null
-      echo "⚠ AGY belum login di mesin ini — jalankan 'agy' sekali untuk login Google (README §Antigravity)" >> "$PROG"
-      echo "!! agy belum login" > "$2.laporan"; return 5
+      --settings "$S" "${margs[@]}" --output-format json --print-timeout "${QWEN_AGY_WAKTU:-15m}" > "$2.agy.json" 2> "$2.agy.err" </dev/null &
+    # agy yang belum login TIDAK gagal cepat: ia mencetak URL login lalu menunggu sampai batas waktu.
+    # Awasi stderr; begitu minta login → hentikan dan kembali ke Qwen dalam hitungan detik.
+    pid=$! t=0
+    while kill -0 $pid 2>/dev/null; do
+      if grep -qE 'Authentication required|Please visit the URL to log in|Waiting for authentication' "$2.agy.err" 2>/dev/null; then
+        pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; wait $pid 2>/dev/null
+        echo "⚠ AGY belum login di mesin ini — jalankan 'agy' sekali untuk login Google (README §Antigravity)" >> "$PROG"
+        echo "!! agy belum login" > "$2.laporan"; return 5
+      fi
+      sleep 1; t=$((t+1))
+    done
+    wait $pid; rc=$?
+    if (( rc != 0 && coba == 1 && ${#margs} )) && grep -q 'not recognized as a known model' "$2.agy.err" 2>/dev/null; then
+      echo "⚠ AGY model $m tidak tersedia saat ini → ulang dengan model bawaan agy" >> "$PROG"; margs=(); continue
     fi
-    sleep 1; t=$((t+1))
+    break
   done
-  wait $pid; rc=$?
-  grep -vE '^[[:space:]]*$' "$2.agy.err" >> "$PROG" 2>/dev/null
+  grep -vE '^[[:space:]]*$' "$2.agy.err" | head -5 >> "$PROG" 2>/dev/null
   python3 - "$2.agy.json" "$PROG" > "$2.laporan" <<'PYR'
 import json, sys
 try: d = json.load(open(sys.argv[1]))

@@ -4,6 +4,7 @@
 #   ./install.sh --uji      pasang lalu jalankan uji pembungkus (qwen palsu, tanpa biaya LLM)
 #   QWEN_BASE_URL=https://.../v1 QWEN_API_KEY=... [QWEN_MODEL=flash-next-fp8] ./install.sh
 #                           sekalian tulis kredensial Qwen ke ~/.qwen/settings.json (mode 600)
+#   AGY=0 ./install.sh      tanpa memasang/login Antigravity (agy); pemeriksa memakai Qwen
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -21,10 +22,6 @@ done
 for c in node qwen claude; do
   if command -v "$c" >/dev/null; then ok "$c"; else awas "$c belum ada — lihat README §Server"; fi
 done
-if command -v agy >/dev/null; then
-  if agy -p "Jawab: OK" --model gemini-3.8-flash-low --output-format json --print-timeout 60s 2>/dev/null | grep -q '"status":"SUCCESS"'; then ok "agy (Antigravity) siap — dipakai sebagai pemeriksa bawaan"
-  else awas "agy ada tapi belum login/gagal — jalankan 'agy' sekali untuk login Google (README §Antigravity); sementara itu pemeriksa = Qwen"; fi
-else info "agy (Antigravity) tidak ada — opsional; pemeriksa otomatis memakai Qwen"; fi
 command -v uuidgen >/dev/null || info "uuidgen tak ada — pembungkus memakai cadangan python3 (tidak masalah)"
 [[ "$(id -u)" == 0 ]] && awas "Berjalan sebagai root: Qwen --yolo bisa menjalankan perintah apa pun. Sebaiknya pakai pengguna biasa."
 
@@ -143,6 +140,74 @@ for arg in sys.argv[2:]:
     t = p + ".kit-tmp"; json.dump(d, open(t, "w"), indent=2, ensure_ascii=False); os.chmod(t, mode); os.replace(t, p)
     print(f"  ✓ hook jaga-db ({matcher}) → {p.replace(os.path.expanduser('~'), '~')}")
 PY
+
+echo "== Antigravity / agy (pemeriksa bawaan; lewati seluruh langkah ini: AGY=0 ./install.sh)"
+# cek_agy: 0 = siap · 2 = belum login · 1 = gagal lain. agy yang belum login menunggu login sampai
+# batas waktu, jadi stderr diawasi dan proses dihentikan begitu ia meminta login.
+cek_agy() {
+  local err out pid n=0 rc=1
+  err=$(mktemp); out=$(mktemp)
+  agy -p "Jawab: OK" --output-format json --print-timeout 50s </dev/null >"$out" 2>"$err" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if grep -qE 'Authentication required|Please visit the URL to log in|Waiting for authentication' "$err"; then
+      pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+      rm -f "$err" "$out"; return 2
+    fi
+    sleep 1; n=$((n+1))
+    (( n > 60 )) && { kill "$pid" 2>/dev/null || true; break; }
+  done
+  wait "$pid" 2>/dev/null || true
+  grep -q '"status":"SUCCESS"' "$out" && rc=0
+  rm -f "$err" "$out"; return $rc
+}
+if [[ "${AGY:-1}" == 0 ]]; then
+  info "dilewati (AGY=0) — pemeriksa memakai Qwen"
+else
+  export PATH="$HOME/.local/bin:$PATH"
+  if ! command -v agy >/dev/null; then
+    if command -v curl >/dev/null; then
+      info "agy belum ada — memasang lewat skrip resmi antigravity.google/cli/install.sh"
+      if curl -fsSL https://antigravity.google/cli/install.sh | bash; then hash -r; fi
+    else
+      awas "curl tidak ada — agy tak bisa dipasang otomatis"
+    fi
+  fi
+  if ! command -v agy >/dev/null; then
+    awas "agy tidak terpasang — pemeriksa otomatis memakai Qwen"
+  else
+    ok "agy $(agy --version 2>/dev/null | head -1)"
+    [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] && ! grep -qs '.local/bin' "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile" \
+      && awas "tambahkan ke ~/.zshrc / ~/.bashrc: export PATH=\"\$HOME/.local/bin:\$PATH\""
+    if [[ "$(uname -s)" == Linux && -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+      if command -v dbus-launch >/dev/null; then
+        export $(dbus-launch) && info "D-Bus sesi dijalankan untuk keyring agy (dbus-launch)"
+      else
+        awas "Linux tanpa D-Bus sesi: agy menyimpan login di keyring (Secret Service). Bila login tak bertahan:"
+        awas "  sudo apt install -y dbus-x11 gnome-keyring  (lalu jalankan ulang ./install.sh)"
+      fi
+    fi
+    st=0; cek_agy || st=$?
+    if [[ $st == 0 ]]; then
+      ok "agy sudah login & siap — dipakai sebagai pemeriksa bawaan"
+    elif [[ $st == 2 && -t 0 && -t 1 ]]; then
+      echo
+      info "agy belum login. Sekarang agy dibuka untuk login Google:"
+      info "  1) salin URL accounts.google.com yang muncul → buka di browser laptop → login akun Antigravity"
+      info "  2) tempel kode yang ditampilkan halaman itu ke terminal ini, Enter"
+      info "  3) setelah agy siap (atau selesai pengaturan awal), ketik /exit untuk kembali ke installer"
+      echo
+      agy || true
+      st=0; cek_agy || st=$?
+      if [[ $st == 0 ]]; then ok "agy login berhasil — dipakai sebagai pemeriksa bawaan"
+      else awas "agy masih belum siap (kode $st) — pemeriksa memakai Qwen; ulangi kapan saja: ./install.sh atau jalankan 'agy'"; fi
+    elif [[ $st == 2 ]]; then
+      awas "agy belum login (installer berjalan tanpa terminal) — jalankan 'agy' sekali lewat SSH untuk login; sementara itu pemeriksa = Qwen"
+    else
+      awas "agy gagal diuji (kuota/jaringan?) — pemeriksa otomatis memakai Qwen bila gagal saat dipakai"
+    fi
+  fi
+fi
 
 [[ -d "$CAD" ]] && info "versi lama dicadangkan di ${CAD/#$HOME/~}"
 

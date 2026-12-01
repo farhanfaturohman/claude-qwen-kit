@@ -42,7 +42,15 @@ Claude Code di server — Claude menjalankan semua langkah di atas.
 ### Antigravity (`agy`, opsional — pemeriksa beda model)
 
 Login Google **tidak** disimpan di repo ini (repo publik; token login = akses penuh ke akun Google).
-Login cukup **sekali per server**, setelah itu bertahan dan `git pull` tak menyentuhnya:
+`./install.sh` mengurus agy otomatis (lewati dengan `AGY=0 ./install.sh`):
+- agy belum ada → dipasang lewat skrip resmi `curl -fsSL https://antigravity.google/cli/install.sh | bash` (ke `~/.local/bin`).
+- agy belum login & installer dijalankan di terminal (SSH) → agy dibuka: salin URL login ke browser laptop,
+  tempel kodenya, lalu `/exit`. Tanpa terminal (otomasi) → hanya peringatan; pemeriksa memakai Qwen.
+- Linux tanpa D-Bus sesi → `dbus-launch` dijalankan bila ada; bila login tak bertahan:
+  `sudo apt install -y dbus-x11 gnome-keyring`.
+- Daftar model agy bisa berubah (kuota/rotasi); bila `QWEN_AGY_MODEL` hilang, pemeriksa memakai model bawaan agy.
+
+Login cukup **sekali per server**, setelah itu bertahan dan `git pull` tak menyentuhnya. Manual:
 
 ```bash
 agy            # pertama kali: ikuti tautan login yang dicetak, buka di browser laptop, selesaikan login Google
