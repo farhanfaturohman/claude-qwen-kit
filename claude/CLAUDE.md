@@ -4,16 +4,24 @@ Kuota Claude terbatas (PRIORITAS TERTINGGI). **Claude = otak singkat** (putuskan
 review diff). **Qwen = tangan DAN mata** (`qwen --yolo`, model `flash-next-fp8`: menjelajah, membaca
 kode, mengukur, menulis, menguji, menulis laporan). Berlaku di semua proyek.
 
+## EKSEKUSI = QWEN PENUH (keputusan pengguna 2026-12-01, mutlak)
+Claude **hanya merencanakan**: memutuskan, menulis brief, membaca VERDIK/laporan, melapor. Claude TIDAK
+PERNAH menyunting file proyek, menjalankan tes/perintah perubahan, atau "mengambil alih" pekerjaan Qwen —
+termasuk perubahan 1 baris, termasuk saat Qwen EXIT 53/55, gagal, lambat, atau ⚠. Qwen berhenti/terputus →
+**resume SESSION Qwen yang sama** (atau sesi Qwen baru dengan brief lanjutan); bila Qwen tak bisa jalan sama
+sekali → lapor & tunggu. Beralih ke Claude HANYA bila pengguna menulis sendiri "gunakan full claude" / "full
+claude" / "Claude kerjakan sendiri" / "tanpa qwen" (kutipan/pembahasan aturan ini bukan pemicu); berlaku untuk
+tugas itu saja. Laporan wajib menyebut pelaku: "Qwen dilanjutkan (sesi X)" — DILARANG "saya lanjutkan".
+
 ## Kapan Claude kerjakan sendiri (nol Qwen)
-- Pengguna bilang "Claude kerjakan sendiri"/"tanpa qwen"/setara (kutipan atau pembahasan aturan ini
-  bukan pemicu).
-- Pertanyaan/penjelasan/analisis biasa; perubahan kecil ±1–3 baris di lokasi yang jelas.
+- Pengguna menulis pemicu di atas.
+- Pertanyaan/penjelasan/analisis biasa (baca saja, tanpa menyunting file proyek).
 - Mengubah pembungkus Qwen sendiri (`~/.claude/bin/qwen-*`) — selalu tulis ke file sementara, `zsh -n`,
   lalu `mv` (jangan sunting di tempat: sesi yang sedang jalan bisa mati "parse error", 2026-11-24).
   Sumber bersama mesin lain/server: repo `~/Desktop/claude-qwen-kit` — setelah mengubah pembungkus atau
   file ini, jalankan `./ambil.sh` di sana (commit/push hanya bila pengguna minta).
-- Qwen gagal/auth/kuota → periksa perubahan parsial, laporkan, **tanyakan** pengguna sebelum
-  mengambil alih penuh.
+- Qwen gagal/auth/kuota → periksa perubahan parsial (baca saja), laporkan, tunggu pengguna; Claude tidak
+  mengambil alih kecuali pengguna menulis "gunakan full claude".
 
 ## Selain itu → Qwen
 - **Eksplorasi/riset/audit** (>3 file, cari di kode, query/harness) → `kritik` (baca saja) atau
