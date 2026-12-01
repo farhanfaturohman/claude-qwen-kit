@@ -149,7 +149,20 @@ PYJ
   echo "· AGY model=$m (pemeriksa read-only)" >> "$PROG"
   agy -p "$1
 CATATAN PEMBUNGKUS: kamu berjalan read-only; JANGAN menjalankan tes/artisan/skrip apa pun (hasil cek mesin sudah disertakan) — cukup baca kode & patch." \
-    --settings "$S" --model "$m" --output-format json --print-timeout "${QWEN_AGY_WAKTU:-15m}" > "$2.agy.json" 2>>"$PROG"; rc=$?
+    --settings "$S" --model "$m" --output-format json --print-timeout "${QWEN_AGY_WAKTU:-15m}" > "$2.agy.json" 2> "$2.agy.err" </dev/null &
+  # agy yang belum login TIDAK gagal cepat: ia mencetak URL login lalu menunggu sampai batas waktu.
+  # Awasi stderr; begitu minta login → hentikan dan kembali ke Qwen dalam hitungan detik.
+  local pid=$! t=0
+  while kill -0 $pid 2>/dev/null; do
+    if grep -qE 'Authentication required|Please visit the URL to log in|Waiting for authentication' "$2.agy.err" 2>/dev/null; then
+      pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; wait $pid 2>/dev/null
+      echo "⚠ AGY belum login di mesin ini — jalankan 'agy' sekali untuk login Google (README §Antigravity)" >> "$PROG"
+      echo "!! agy belum login" > "$2.laporan"; return 5
+    fi
+    sleep 1; t=$((t+1))
+  done
+  wait $pid; rc=$?
+  grep -vE '^[[:space:]]*$' "$2.agy.err" >> "$PROG" 2>/dev/null
   python3 - "$2.agy.json" "$PROG" > "$2.laporan" <<'PYR'
 import json, sys
 try: d = json.load(open(sys.argv[1]))
@@ -312,7 +325,7 @@ Setiap TEMUAN wajib berbukti (kutip baris kode atau hasil eksekusi). Klaim tenta
     else
       jalankan_tahan kritik "$VSID" 0 "$VPROMPT" "$VLOG"
     fi
-    VERDIK=$(grep -oE 'VERDIK:[[:space:]]*\**[[:space:]]*(LULUS|PERBAIKI|PERLU_CLAUDE)' "$VLOG.laporan" | tail -1 | grep -oE 'LULUS|PERBAIKI|PERLU_CLAUDE')
+    VERDIK=$(grep -oE 'VERDIK[*_]*:[[:space:]]*[*_]*[[:space:]]*(LULUS|PERBAIKI|PERLU_CLAUDE)' "$VLOG.laporan" | tail -1 | grep -oE 'LULUS|PERBAIKI|PERLU_CLAUDE')
     [[ -z "$VERDIK" ]] && VERDIK="TAK_TERBACA"
     if [[ -n "$CEK" ]]; then
       CEK_OK=$(grep -E '^[^A-Za-z]*CEK[[:space:]]*[0-9]+[^0-9].*✓' "$VLOG.laporan" | grep -vc '✓/✗'); CEK_X=$(grep -E '^[^A-Za-z]*CEK[[:space:]]*[0-9]+[^0-9].*✗' "$VLOG.laporan" | grep -vc '✓/✗')

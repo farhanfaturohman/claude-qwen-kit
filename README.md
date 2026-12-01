@@ -48,7 +48,14 @@ Login cukup **sekali per server**, setelah itu bertahan dan `git pull` tak menye
 agy            # pertama kali: ikuti tautan login yang dicetak, buka di browser laptop, selesaikan login Google
 agy -p "Jawab: OK" --model gemini-3.8-flash-low   # uji headless
 ```
+Login di server tanpa layar: `agy` mencetak URL `accounts.google.com/…`. Salin ke browser laptop, login
+dengan akun Google yang berlangganan Antigravity, lalu ikuti petunjuk halaman `antigravity.google/oauth-callback`
+— halaman itu menampilkan kode (`4/0A…`); tempel di terminal server yang masih menunggu, lalu Enter.
+Kode sekali pakai & kedaluwarsa dalam beberapa menit (gagal → jalankan `agy` lagi). Tidak perlu port-forward SSH.
+
 Pemeriksa bawaan = agy. Tanpa agy / belum login / kuota habis, pembungkus otomatis memakai pemeriksa Qwen (tidak gagal).
+Belum login terdeteksi dalam ±2 detik (agy aslinya menunggu login sampai batas waktu), dan progres menampilkan
+`⚠ AGY belum login di mesin ini`.
 
 ## Pengaturan yang bisa disesuaikan
 
