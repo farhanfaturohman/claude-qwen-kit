@@ -321,7 +321,13 @@ Setiap TEMUAN wajib berbukti (kutip baris kode atau hasil eksekusi). Klaim tenta
     if [[ $MESIN_RC == 1 && $VERDIK == LULUS ]]; then VERDIK=PERBAIKI; echo "⚠ CEK MESIN ada ✗ walau pemeriksa menulis LULUS → PERBAIKI" >> "$PROG"; fi
     [[ "$VERDIK" != PERBAIKI || $PUT -ge $PUTARAN ]] && break
     PUT=$((PUT+1))
-    ATURAN_FIX="Untuk TIAP temuan: buktikan dulu (baca kode/jalankan) sebelum mengubah apa pun. Perbaiki hanya yang terbukti; yang tidak terbukti JANGAN diubah dan tulis di laporan sebagai baris 'DITOLAK: <temuan> — <bukti>'. Aturan & batas brief tetap sama."
+    ATURAN_FIX="Untuk TIAP temuan: buktikan dulu sebelum mengubah — cukup baca baris yang dikutip temuan (offset/limit ±30 baris di sekitar path:baris), bukan seluruh file atau modul. Perbaiki hanya yang terbukti; yang tidak terbukti JANGAN diubah dan tulis di laporan sebagai baris 'DITOLAK: <temuan> — <bukti>'. Aturan & batas brief tetap sama.
+PERBAIKAN CEPAT (tiap panggilan model ±10–25 dtk; perbaikan rata-rata boros ±59 giliran karena menjelajah ulang):
+- Daftar kerjamu = HANYA temuan pemeriksa + butir CEK MESIN yang gagal. Jangan mencari masalah lain, jangan menjelajah modul/file yang tidak disebut temuan atau patch.
+- Patokan ≤5 panggilan baca/cari sebelum edit pertama. Baca patch sekali; jangan baca ulang file yang sudah dibaca.
+- Satu respons boleh memuat beberapa edit yang saling lepas; gabungkan beberapa perintah cek dalam SATU run_shell_command.
+- Tes: jalankan ulang HANYA tes/cek yang berkaitan dengan temuan (filter nama tes/file), bukan seluruh suite.
+- Temuan butuh keputusan pengguna atau perubahan di luar area brief → jangan dikerjakan; tulis di KENDALA."
     if [[ "${QWEN_PERBAIKAN:-baru}" == lanjut || $DIGIT == 0 ]]; then
       FSID=$SID; FRES=1
       FPROMPT="Pemeriksa independen menilai hasilmu PERBAIKI:
@@ -335,7 +341,7 @@ $FORMAT_EKS"
     else
       # sesi baru yang ramping: brief + patch + temuan (tanpa seluruh riwayat pelaksana)
       FSID=$(uuid_baru); FRES=0
-      FPROMPT="TAHAP: PERBAIKAN. Pelaksana sebelumnya SUDAH mengerjakan brief di bawah; perubahannya sudah ada di working tree, ringkasannya di patch $PATCH (baca utuh dulu). Jangan mengulang dari nol dan jangan membatalkan perubahan yang benar — perbaiki hanya temuan pemeriksa. Jangan memanggil agen lain.
+      FPROMPT="TAHAP: PERBAIKAN. Pelaksana sebelumnya SUDAH mengerjakan brief di bawah; perubahannya sudah ada di working tree, ringkasannya di patch $PATCH (baca sekali; jangan menelusuri ulang seluruh perubahan). Jangan mengulang dari nol dan jangan membatalkan perubahan yang benar — perbaiki hanya temuan pemeriksa. Jangan memanggil agen lain.
 $PENGINGAT
 
 BRIEF ASLI:
@@ -347,7 +353,7 @@ ${MESIN_X:+
 CEK MESIN GAGAL (wajib dibuat lolos):
 $MESIN_X}
 
-$ATURAN_FIX Jalankan ulang tes yang relevan sebelum melapor.
+$ATURAN_FIX
 $FORMAT_EKS"
     fi
     echo "▶ PERBAIKAN putaran=$PUT session=$FSID" >> "$PROG"; LABEL=perbaikan$PUT
