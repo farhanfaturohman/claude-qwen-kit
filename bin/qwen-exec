@@ -20,7 +20,7 @@
 #   QWEN_SEPELE_BARIS=N        perubahan ≤N baris + semua TITIK CEK '$ perintah' lolos → tanpa pemeriksa Qwen (bawaan 20; 0=mati)
 #   QWEN_PEMERIKSA=agy|qwen    pemeriksa independen = Antigravity CLI (model beda keluarga; read-only lewat deny-rule).
 #                              Gagal/agy tak ada/belum login/kuota habis → otomatis kembali ke pemeriksa Qwen. Bawaan: agy (2026-12-01)
-#   QWEN_AGY_MODEL=<id>        model pemeriksa agy (bawaan gemini-4-neon-medium; sensitif → gemini-4-neon-high; daftar: agy models)
+#   QWEN_AGY_MODEL=<id>        model pemeriksa agy (bawaan gemini-4-hydrogen-medium; berat/sensitif → gemini-4-neon-medium (lebih teliti, ±2× lebih lama); daftar: agy models)
 #   QWEN_AGY_WAKTU=<dur>       batas waktu pemeriksa agy (bawaan 15m)
 # v5 (2026-11-26): TITIK CEK (✗ memaksa PERBAIKI), cek mesin '$ perintah', peta otomatis, alat ramping,
 #   metrik per tahap (metrik.csv), mode worktree.
@@ -132,7 +132,7 @@ jalankan_tahan() {
 # Pagar: deny write_file di repo & HOME, deny perintah penulis/DB/tes (DB lokal = PROD; jaga-db tak berlaku di agy).
 jalankan_agy() {
   command -v agy >/dev/null || { echo "!! agy tidak terpasang" > "$2.laporan"; return 127; }
-  local top=$(git rev-parse --show-toplevel 2>/dev/null || print -r -- "$PWD") m=${QWEN_AGY_MODEL:-gemini-4-neon-medium} rc S
+  local top=$(git rev-parse --show-toplevel 2>/dev/null || print -r -- "$PWD") m=${QWEN_AGY_MODEL:-gemini-4-hydrogen-medium} rc S
   S=$(python3 - "$top" "$HOME" <<'PYJ'
 import json, sys
 top, home = sys.argv[1], sys.argv[2]

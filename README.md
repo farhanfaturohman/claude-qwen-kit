@@ -85,7 +85,7 @@ Belum login terdeteksi dalam ±2 detik (agy aslinya menunggu login sampai batas 
 | `QWEN_PERBAIKAN` | `baru` | `baru` = perbaikan di sesi ramping (brief+patch+temuan); `lanjut` = lanjut sesi pelaksana |
 | `QWEN_ULANG_JARINGAN` / `QWEN_JEDA_ULANG` | `1` / `60` | ulang otomatis bila koneksi putus / jeda detik |
 | `QWEN_PEMERIKSA` | `agy` | pemeriksa independen memakai Antigravity CLI (model beda keluarga, read-only via deny-rule); gagal/belum login/kuota habis → otomatis kembali ke Qwen. `qwen` = paksa pemeriksa Qwen |
-| `QWEN_AGY_MODEL` / `QWEN_AGY_WAKTU` | `gemini-4-neon-medium` / `15m` | model & batas waktu pemeriksa agy (`agy models` untuk daftar) |
+| `QWEN_AGY_MODEL` / `QWEN_AGY_WAKTU` | `gemini-4-hydrogen-medium` / `15m` | model & batas waktu pemeriksa agy (`agy models` untuk daftar) |
 | `QWEN_MAX_TURNS` / `QWEN_MAX_WALL` / `QWEN_MAX_TOOLS` | `60` / `20m` / `250` | batas per sesi Qwen (tugas besar: 150/45m/500) |
 | `QWEN_RINGAN` | — | `1` = cek cepat tanpa baca AGENTS/QWEN.md & tanpa verifikasi |
 | `QWEN_EKOR` | `1500` | byte tiap bagian laporan yang dicetak |

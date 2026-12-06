@@ -75,7 +75,7 @@ BRIEF
 - **Pemeriksa = agy SELALU** (bawaan sejak 2026-12-01, keputusan pengguna): tahap verifikasi oleh Antigravity CLI (Gemini 4,
   beda keluarga model dari pelaksana; read-only via deny-rule, tak menjalankan tes — cek mesin `$` tetap jalan).
   Qwen hanya cadangan: agy gagal/kuota habis/belum login → otomatis pemeriksa Qwen (`QWEN_PEMERIKSA=qwen`
-  memaksa Qwen). LULUS_MESIN tetap melewati pemeriksa. `QWEN_AGY_MODEL` (bawaan `gemini-4-neon-medium`; sensitif → `-high`), `QWEN_AGY_WAKTU` (15m). Jangan jalankan agy dengan
+  memaksa Qwen). LULUS_MESIN tetap melewati pemeriksa. `QWEN_AGY_MODEL` (bawaan `gemini-4-hydrogen-medium`; **Claude yang memilih** lewat env di perintah: tugas berat/sensitif — DB/skema, nilai/gaji/SLA, cuti/saldo, cetakan, autentikasi, lintas modul, patch besar — tulis `QWEN_AGY_MODEL=gemini-4-neon-medium`; selain itu biarkan bawaan), `QWEN_AGY_WAKTU` (15m). Jangan jalankan agy dengan
   `--dangerously-skip-permissions` di repo berDB: hook jaga-db tidak berlaku di agy.
 - **Hemat konteks Claude**: indeks memori (`MEMORY.md`) tiap proyek ≤ ±9 KB (kait tetap bermakna: ≤60 char, istilah kunci), satu baris per
   entri dikelompokkan per tema; rincian di file memorinya. Satu tugas = satu chat (sarankan `/clear`
