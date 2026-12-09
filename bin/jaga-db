@@ -52,6 +52,35 @@ def periksa_pretend(teks):
     return [a for p, a in SQL_TOLAK if re.search(p, t, I)]
 
 
+# Trait yang mengosongkan database saat tes dijalankan (insiden produksi 14-11 & 08-12-2026).
+TRAIT_BAHAYA = r"(RefreshDatabase|LazilyRefreshDatabase|DatabaseMigrations|DatabaseTruncation)"
+POLA_PAKAI = re.compile(r"(?:^|[{;])[ \t]*use\s+[^;(]*?\b" + TRAIT_BAHAYA + r"\b|\buses\s*\([^;]*?\b" + TRAIT_BAHAYA + r"\b", re.M)
+
+
+def tes_berbahaya(cmd, cwd):
+    """Daftar file tes (atau file .php yang disebut perintah) yang memakai trait pembersih database."""
+    awal = [cwd] + [os.path.join(cwd, os.path.expanduser(p)) for p in re.findall(r"\bcd\s+[\"']?([^\s\"';&|]+)", cmd)]
+    berkas = set()
+    for d in awal:
+        d = os.path.abspath(d)
+        while d != os.path.dirname(d) and not os.path.isdir(os.path.join(d, "tests")):
+            d = os.path.dirname(d)
+        for akar, _, nama in os.walk(os.path.join(d, "tests")):
+            berkas.update(os.path.join(akar, n) for n in nama if n.endswith(".php"))
+        berkas.update(os.path.join(d, p) for p in re.findall(r"[^\s\"'=]+\.php\b", cmd))
+    kena = []
+    for f in sorted(berkas):
+        try:
+            isi = open(f, errors="ignore").read()
+        except OSError:
+            continue
+        isi = re.sub(r"/\*.*?\*/", "", isi, flags=re.S)
+        isi = re.sub(r"^\s*(//|#(?!\[)).*$", "", isi, flags=re.M)
+        if POLA_PAKAI.search(isi):
+            kena.append(f)
+    return kena
+
+
 def tolak(alasan, saran=None):
     sys.stderr.write(
         f"DITOLAK jaga-db: {alasan}.\n"
@@ -87,6 +116,25 @@ def cek_migrate(cmd, cwd):
     sys.exit(0)  # aditif → izinkan perintah asli
 
 
+def cek_tulis(ti):
+    """Alat tulis/sunting: tolak tes ber-trait pembersih database dan pencabutan pengaman."""
+    path = str(ti.get("file_path") or ti.get("path") or ti.get("absolute_path") or "")
+    baru = str(ti.get("content") or ti.get("new_string") or "")
+    lama = str(ti.get("old_string") or "")
+    if re.search(r"(^|/)tests/.*\.php$", path):
+        isi = re.sub(r"/\*.*?\*/", "", baru, flags=re.S)
+        isi = re.sub(r"^\s*(//|#(?!\[)).*$", "", isi, flags=re.M)
+        if POLA_PAKAI.search(isi):
+            tolak("tes dilarang memakai trait pembersih database (menghapus DB PRODUKSI)",
+                  "Tulis tes murni PHPUnit\\Framework\\TestCase tanpa trait itu.")
+    if path.endswith("AppServiceProvider.php"):
+        penanda = "prohibitDestructiveCommands();"
+        if (penanda in lama and penanda not in baru) or ("content" in ti and os.path.exists(path)
+                and penanda in open(path, errors="ignore").read() and penanda not in baru):
+            tolak("pengaman prohibitDestructiveCommands() tidak boleh dihapus", "Minta pengguna melakukannya sendiri.")
+    sys.exit(0)
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -95,14 +143,25 @@ def main():
     ti = d.get("tool_input") or d.get("toolInput") or {}
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
+        if isinstance(ti, dict):
+            cek_tulis(ti)
         sys.exit(0)
     cwd = ti.get("directory") or ti.get("cwd") or d.get("cwd") or os.getcwd()
     c = re.sub(r"\s+", " ", cmd.lower())
+    # Qwen tidak menjalankan tes sama sekali (keputusan pengguna 2026-12-09); verifikasi oleh agy.
+    if d.get("tool_name") == "run_shell_command" and re.search(
+            r"(^|[;&|]\s*)((\S*php\S*)\s+(-\S+\s+(\S+=\S+\s+)?)*)?(\S*/)?(phpunit|pest|paratest)(\s|$)|\bartisan\s+test\b|\bcomposer\s+(run\s+)?test\b", c):
+        tolak("Qwen dilarang menjalankan tes", "Jangan membuat atau menjalankan tes. Cukup php -l; verifikasi dilakukan pemeriksa agy.")
     tunda_migrate = False
     for pola, alasan in ATURAN:
         if not re.search(pola, c, I):
             continue
-        if alasan is None:  # aturan tes: hanya suite Unit / info yang boleh
+        if alasan is None:  # aturan tes: hanya suite Unit / info yang boleh, dan tanpa trait pembersih DB
+            if not re.search(r"--version|--help|--list-suites", c):
+                kena = tes_berbahaya(cmd, cwd)
+                if kena:
+                    tolak("file tes memakai trait pembersih database (akan menghapus DB PRODUKSI): " + ", ".join(kena[:5]),
+                          "Hapus trait itu dari file tes. Dilarang mengakali dengan menjalankan tes lewat cara lain.")
             if re.search(r"unit|--version|--help|--list-(tests|suites)", c.replace("phpunit", "")):
                 continue
             tolak("tes selain suite Unit bisa memakai RefreshDatabase (mengosongkan DB). Pakai --testsuite Unit")

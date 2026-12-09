@@ -89,7 +89,8 @@ PAGAR="ATURAN MUTLAK (YOLO bukan izin memperluas tugas):
 - $BACA
 - Ubah hanya file/area yang disebut brief. Jangan menyentuh atau membuang perubahan lain yang sudah ada di working tree (milik pengguna).
 - DILARANG: git commit/push/reset/checkout/stash/clean, deploy, rm -rf, perintah destruktif, migrate:fresh/refresh/reset/rollback/db:wipe/db:seed/DROP/TRUNCATE, RefreshDatabase, perintah artisan/skrip yang MENULIS ke basis data (KECUALI 'php artisan migrate' bila brief memerlukannya dan migrasinya ADITIF: tambah tabel/kolom/index, UPDATE ber-WHERE — hook jaga-db memeriksa lewat --pretend), mengirim data ke layanan eksternal, membaca rahasia (.env isi kunci, token) di luar kebutuhan.
-- Anggap koneksi basis data lokal = PRODUKSI. Kueri hanya SELECT bila perlu. Tes: hanya yang tidak menulis DB (Laravel: phpunit --testsuite Unit, phpstan)."
+- Anggap koneksi basis data lokal = PRODUKSI. Kueri hanya SELECT bila brief memintanya; hitung dampak/simulasi data produksi BUKAN tugasmu (tulis di KENDALA).
+- DILARANG membuat, mengubah, atau menjalankan tes (phpunit/pest/artisan test). Cek cukup php -l dan grep; verifikasi oleh pemeriksa."
 
 # jalankan <tahap> <sid> <resume:0|1> <prompt> <log>
 jalankan() {
@@ -326,9 +327,8 @@ Setiap TEMUAN wajib berbukti (kutip baris kode atau hasil eksekusi). Klaim tenta
     if [[ "${QWEN_PEMERIKSA:-agy}" == agy ]]; then
       LABEL=agy$PUT; echo "▶ VERIFIKASI (agy) putaran=$PUT" >> "$PROG"
       if ! jalankan_agy "$VPROMPT" "$VLOG"; then
-        echo "⚠ AGY gagal ($(head -c 200 "$VLOG.laporan" | tr '\n' ' ')) → kembali ke pemeriksa Qwen" >> "$PROG"
-        mv -f "$VLOG.laporan" "$VLOG.agy-gagal.laporan" 2>/dev/null; LABEL=pemeriksa$PUT
-        jalankan_tahan kritik "$VSID" 0 "$VPROMPT" "$VLOG"
+        echo "⚠ AGY gagal ($(head -c 200 "$VLOG.laporan" | tr '\n' ' ')) → BERHENTI, hasil BELUM diverifikasi" >> "$PROG"
+        VERDIK="AGY_GAGAL"; break
       fi
     else
       jalankan_tahan kritik "$VSID" 0 "$VPROMPT" "$VLOG"

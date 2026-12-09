@@ -45,3 +45,8 @@
 ## GitHub Copilot (delegasi)
 - Tersedia skill `copilot-delegate` untuk melempar tugas ke GitHub Copilot CLI. Ikuti aturan di skill itu:
   hanya untuk tugas yang jelas lebih baik di Copilot, dan JANGAN PERNAH untuk data sensitif.
+
+## Tes & database (WAJIB, insiden produksi terhapus 14-11 & 08-12-2026)
+- DILARANG memakai RefreshDatabase, LazilyRefreshDatabase, DatabaseMigrations, DatabaseTruncation di tes mana pun.
+- DILARANG membuat, mengubah, atau menjalankan tes apa pun. Cek cukup `php -l`/`grep`; bila butuh data, tulis di KENDALA.
+- Jangan ubah `tests/bootstrap.php`, `phpunit.xml`, atau `DB::prohibitDestructiveCommands()`.

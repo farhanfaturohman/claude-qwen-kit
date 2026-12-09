@@ -136,3 +136,12 @@ BRIEF
   Positif palsu (teks perintah memuat pola) → pakai alat Edit/Grep, bukan Bash.
 - Commit hanya bila pengguna minta; Qwen tidak pernah commit. Jangan klaim angka penghematan token
   yang tidak diukur.
+
+## Tugas kecil, tanpa tes, agy wajib (keputusan pengguna 2026-12-09; MENGALAHKAN aturan di atas bila bertentangan)
+- **Pecah dulu, baru kirim:** satu brief = satu file + satu perubahan, baris sasaran sudah Claude tentukan, target ≤5 menit.
+  Qwen tidak disuruh menjelajah. Langkah melenceng → berhenti di situ, jangan menambal sambil jalan.
+- **Qwen tidak membuat, mengubah, atau menjalankan tes** (hook menolak). TITIK CEK hanya `$ php -l` / `$ grep`.
+- **Data produksi bukan urusan Qwen:** hitung dampak/simulasi/query dikerjakan Claude (SELECT saja).
+- **Pemeriksa = agy.** `VERDIK=AGY_GAGAL` = hasil BELUM diverifikasi → lapor ke pengguna (minta jalankan `agy` untuk
+  login); jangan otomatis menggantinya dengan pemeriksa Qwen.
+- Bila Claude menjalankan tes: tanpa RefreshDatabase/DatabaseMigrations/DatabaseTruncation, baca isi file tes dulu.

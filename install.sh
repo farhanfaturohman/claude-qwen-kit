@@ -123,18 +123,17 @@ else:
 PY
 
 echo "== Blokir perintah DB berbahaya (hook jaga-db untuk Claude & Qwen, berlaku juga di --yolo)"
-python3 - "$HOME/.claude/bin/jaga-db" "$HOME/.claude/settings.json:Bash" "$HOME/.qwen/settings.json:run_shell_command" <<'PY'
+python3 - "$HOME/.claude/bin/jaga-db" "$HOME/.claude/settings.json:Bash;Write|Edit|MultiEdit" "$HOME/.qwen/settings.json:run_shell_command;write_file|edit|replace" <<'PY'
 import json, os, sys
 jaga = sys.argv[1]
 for arg in sys.argv[2:]:
     p, matcher = arg.rsplit(":", 1)
     d = json.load(open(p)) if os.path.exists(p) and os.path.getsize(p) else {}
     pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
-    mau = {"matcher": matcher, "hooks": [{"type": "command", "command": jaga, "timeout": 60}]}
-    if mau in pre:
+    mau = [{"matcher": m, "hooks": [{"type": "command", "command": jaga, "timeout": 60}]} for m in matcher.split(";")]
+    if all(h in pre for h in mau):
         print(f"  • sama: {p.replace(os.path.expanduser('~'), '~')}"); continue
-    pre[:] = [h for h in pre if "jaga-db" not in json.dumps(h)]
-    pre.insert(0, mau)
+    pre[:] = mau + [h for h in pre if "jaga-db" not in json.dumps(h)]
     os.makedirs(os.path.dirname(p), exist_ok=True)
     mode = os.stat(p).st_mode & 0o777 if os.path.exists(p) else 0o600
     t = p + ".kit-tmp"; json.dump(d, open(t, "w"), indent=2, ensure_ascii=False); os.chmod(t, mode); os.replace(t, p)
