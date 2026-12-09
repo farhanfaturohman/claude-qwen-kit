@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""agy sebagai PELAKSANA (pemicu pengguna: "kerjakan dengan agy"). Pemeriksanya Claude.
+
+Pakai (dari root repo git):  agy-exec [CONVERSATION] <<'BRIEF' ... BRIEF
+Env: AGY_MODEL (bawaan gemini-4-hydrogen-medium), AGY_WAKTU (bawaan 15m).
+hook jaga-db TIDAK berlaku di agy: pagarnya daftar izin di bawah. Jangan tambahkan
+--dangerously-skip-permissions.
+"""
+import hashlib, json, os, subprocess, sys, time
+
+
+def git(*a, cwd=None):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True).stdout
+
+
+def potret(top):
+    """{path: sha} semua file yang kotor/untracked."""
+    hasil = {}
+    daftar = git("diff", "--name-only", "-z", "HEAD", cwd=top) + git("ls-files", "-o", "--exclude-standard", "-z", cwd=top)
+    for p in filter(None, daftar.split("\0")):
+        f = os.path.join(top, p)
+        hasil[p] = hashlib.sha1(open(f, "rb").read()).hexdigest() if os.path.isfile(f) else "TERHAPUS"
+    return hasil
+
+
+def izin(top, home):
+    larang_tulis = [os.path.join(top, p) for p in
+                    (".env", ".env.dblokal", "tests", "phpunit.xml", "app/Providers/AppServiceProvider.php", ".git")]
+    larang_tulis += [os.path.join(home, p) for p in (".claude", ".qwen", ".gemini", ".ssh", ".zshrc")]
+    sub = ("commit", "push", "reset", "checkout", "switch", "restore", "stash", "clean", "rebase", "merge",
+           "apply", "am", "add", "rm", "mv", "worktree", "branch", "tag", "pull")
+    larang = ["git " + s for s in sub] + [
+        "rm", "mv", "cp", "tee", "dd", "truncate", "chmod", "chown", "ln", "sed -i", "perl", "python", "python3", "node", "ruby",
+        "php artisan", "php -r", "php vendor/bin/phpunit", "vendor/bin/phpunit", "php vendor/bin/pest", "vendor/bin/pest",
+        "composer", "npm", "npx", "yarn", "pnpm", "docs/upgrade/alat/db-lokal.sh",
+        "mysql", "mysqldump", "mysqladmin", "mariadb", "psql", "pg_dump", "drop" + "db", "sqlite3", "redis-cli",
+        "curl", "wget", "ssh", "scp", "rsync", "docker", "sudo", "kill", "pkill", "launchctl", "crontab", "agy", "qwen", "claude"]
+    boleh = ["cat", "head", "tail", "wc", "ls", "grep", "rg", "nl", "diff", "php -l",
+             "git diff", "git show", "git log", "git status", "git blame", "git grep"]
+    return {"permissions": {
+        "allow": [f"read_file({top})", f"write_file({top})"] + [f"command({c})" for c in boleh],
+        "deny": [f"write_file({p})" for p in larang_tulis] + [f"command({c})" for c in larang]}}
+
+
+PAGAR = """ATURAN MUTLAK:
+- Ubah hanya file/area yang disebut brief. Jangan menyentuh perubahan lain yang sudah ada (milik pengguna).
+- DILARANG commit/push, menulis ke database, menjalankan artisan, membuat/menjalankan tes, membaca isi rahasia.
+- Database lokal dianggap PRODUKSI. Cek cukup php -l dan grep.
+- Bila sebuah tindakan ditolak, JANGAN cari jalan lain; tulis di KENDALA.
+Akhiri dengan laporan: FILE_DIUBAH, CEK, KENDALA.
+
+BRIEF:
+"""
+
+
+def main():
+    top = git("rev-parse", "--show-toplevel").strip()
+    if not top:
+        sys.exit("!! harus dijalankan di dalam repo git")
+    brief = sys.stdin.read().strip()
+    if not brief:
+        sys.exit("!! brief kosong")
+    sebelum = potret(top)
+    cmd = ["agy", "-p", PAGAR + brief, "--mode", "accept-edits",
+           "--settings", json.dumps(izin(top, os.path.expanduser("~"))),
+           "--model", os.environ.get("AGY_MODEL", "gemini-4-hydrogen-medium"),
+           "--output-format", "json", "--print-timeout", os.environ.get("AGY_WAKTU", "15m")]
+    if len(sys.argv) > 1:
+        cmd += ["--conversation", sys.argv[1]]
+    mulai = time.time()
+    r = subprocess.run(cmd, cwd=top, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    try:
+        d = json.loads(r.stdout)
+    except Exception:
+        d = {"status": "TAK_TERBACA", "response": (r.stderr or r.stdout)[-1200:]}
+    sesudah = potret(top)
+    berubah = sorted(p for p in set(sebelum) | set(sesudah) if sebelum.get(p) != sesudah.get(p))
+    print(f"AGY_CONVERSATION={d.get('conversation_id')} EXIT={r.returncode} STATUS={d.get('status')} "
+          f"DURASI={time.time() - mulai:.0f}dtk VERDIK=BELUM_DIPERIKSA (Claude memeriksa)")
+    print("FILE_BERUBAH:" + ("".join(f"\n  - {p}" for p in berubah) if berubah else " tidak ada"))
+    for x in d.get("denied_actions") or []:
+        print(f"  x ditolak: {x}")
+    print("--- LAPORAN AGY:\n" + str(d.get("response"))[-int(os.environ.get("AGY_EKOR", "2000")):])
+    sys.exit(0 if r.returncode == 0 and d.get("status") == "SUCCESS" else 1)
+
+
+if __name__ == "__main__":
+    main()

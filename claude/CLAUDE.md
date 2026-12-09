@@ -145,3 +145,12 @@ BRIEF
 - **Pemeriksa = agy.** `VERDIK=AGY_GAGAL` = hasil BELUM diverifikasi → lapor ke pengguna (minta jalankan `agy` untuk
   login); jangan otomatis menggantinya dengan pemeriksa Qwen.
 - Bila Claude menjalankan tes: tanpa RefreshDatabase/DatabaseMigrations/DatabaseTruncation, baca isi file tes dulu.
+
+## Pemicu "kerjakan dengan agy" (keputusan pengguna 2026-12-09)
+- Hanya bila pengguna menulis sendiri "kerjakan dengan agy" / "pakai agy": pelaksana = agy (TANPA Qwen), berlaku untuk
+  tugas itu saja. Dari root repo, `run_in_background: true`: `~/.claude/bin/agy-exec [CONVERSATION] <<'BRIEF' … BRIEF`
+  (env `AGY_MODEL`; sensitif → `gemini-4-neon-medium`). Aturan tugas kecil tetap berlaku.
+- **Pemeriksa = Claude:** wajib baca `git diff` file di FILE_BERUBAH sebelum melapor. STATUS≠SUCCESS atau ada
+  `x ditolak` → laporkan; jangan mengakali. agy gagal/tak tersambung → lapor, jangan otomatis ganti pelaksana.
+- hook jaga-db tidak berlaku di agy: pekerjaan database/kepegawaian sensitif → sarankan "full claude".
+- Tanpa pemicu: alur biasa (Qwen mengerjakan, agy memeriksa).
